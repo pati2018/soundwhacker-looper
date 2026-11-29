@@ -6728,7 +6728,7 @@ const GEN = (() => {
 
   RiffSteuerung.registriere({
     id:'soundwhacker-spielen', name:'SoundWhacker Smart Control', kuerzel:'sc',
-    hinweis:'5 SoundWhacker (SW1–SW5): Akkord, Ton, Melodie, Impro oder Looper je SW; Lautstärke und Hall je SW auf der Startseite.',
+    hinweis:'5 SoundWhacker (SW1–SW5): Akkord, Ton, Melodie, Impro oder Looper je SW; Lautstärke und Hall je SW auf der Startseite; Looper mit Loop-Generator.',
     befehle:[
       { name:'ansicht', beschreibung:'Wechselt die Ansicht (Startseite oder ein Bereich).',
         parameter:{ ziel:{type:'string',enum:Object.keys(ANSICHTEN)} },
@@ -6786,6 +6786,29 @@ const GEN = (() => {
         aus: async(p,H)=>{ if(!offen('looperarea')){ await zurStart(H); await H.klick('looperopen','Looper'); }
           const k=p.aktion==='stopp'?'stopBtn':'startBtn'; if(!H.sichtbar(k)) return {text:'Looper ist schon '+(p.aktion==='stopp'?'gestoppt':'gestartet')};
           await H.klick(k,p.aktion==='stopp'?'Stopp':'Start'); return {text:'Looper '+(p.aktion==='stopp'?'gestoppt':'gestartet')}; } },
+      { name:'loop_generator', beschreibung:'Loop-Generator im Looper: erzeugt 5 neue Loops (Stil, optional Tempo, Tonart, Dur/Moll, hell 0–100, druckvoll 0–100) und legt sie in die Kanäle; optional gleich starten.',
+        parameter:{ stil:(()=>{ const o=[...(($('genStyle')||{}).options||[])].map(x=>x.text); return o.length?{type:'string',enum:o}:{type:'string'}; })(),
+          tempo:{type:'integer',minimum:50,maximum:200}, tonart:{type:'string',enum:TOENE}, tongeschlecht:{type:'string',enum:['dur','moll']},
+          hell:{type:'integer',minimum:0,maximum:100,description:'0 = dunkel, 100 = hell'}, druckvoll:{type:'integer',minimum:0,maximum:100,description:'0 = sanft, 100 = druckvoll'},
+          starten:{type:'boolean'} },
+        pflicht:['stil'],
+        aus: async(p,H)=>{
+          if(!offen('looperarea')){ await zurStart(H); await H.klick('looperopen','Looper'); }
+          const box=$('genBox'); if(box&&!box.open) await H.klick(box.querySelector('summary'),'Loop-Generator öffnen');
+          const sel=$('genStyle'), opt=[...sel.options].find(o=>o.text.toLowerCase()===String(p.stil||'').toLowerCase())||[...sel.options].find(o=>o.text.toLowerCase().includes(String(p.stil||'').toLowerCase()));
+          if(!opt) return {ok:false,text:'Stil unbekannt. Möglich: '+[...sel.options].map(o=>o.text).join(', ')};
+          await H.waehle(sel,opt.value,'Stil');
+          if(p.tonart) await H.waehle('genKey',String(ton(p.tonart)),'Tonart');
+          if(p.tongeschlecht) await H.waehle('genMode',p.tongeschlecht==='dur'?'major':'minor','Tongeschlecht');
+          if(p.tempo){ const f=$('genBpm'); await H.zeige(f,'Tempo '+p.tempo); f.value=Math.max(50,Math.min(200,+p.tempo)); f.dispatchEvent(new Event('change',{bubbles:true})); }
+          if(p.hell!=null) await H.regler('genBright',p.hell,'dunkel ↔ hell');
+          if(p.druckvoll!=null) await H.regler('genEnergy',p.druckvoll,'sanft ↔ druckvoll');
+          await H.klick('genBtn','Loops erzeugen');
+          const info=$('genInfo'); let t='';
+          for(let i=0;i<90;i++){ await pause(500); t=(info&&info.textContent)||''; if(/Fertig|fehlgeschlagen/.test(t)) break; }
+          if(!/Fertig/.test(t)) return {ok:false,text:t||'Loops werden noch erzeugt – gleich noch einmal nachsehen.'};
+          if(p.starten && H.sichtbar('startBtn')) await H.klick('startBtn','Start');
+          return {text:t+(p.starten?' Looper läuft.':'')}; } },
       { name:'tempo', beschreibung:'Setzt das Looper-Tempo in BPM (50–200).',
         parameter:{ bpm:{type:'integer',minimum:50,maximum:200} },
         aus: async(p,H)=>{ if(!offen('looperarea')){ await zurStart(H); await H.klick('looperopen','Looper'); }
