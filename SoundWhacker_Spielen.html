@@ -6691,4 +6691,115 @@ const GEN = (() => {
   } else presetInfo('Presets sind in diesem Browser nicht verfügbar.', true);
 })();
 </script>
+<!-- Riff-Fernsteuerung: der Sprachassistent Riff kann Smart Control per Befehl steuern (sichtbarer Zeiger für Workshops).
+     Schnittstelle: /riff-steuerung.js auf pati2018.github.io – Befehlsliste unten. Ändern sich hier Element-ids, die Befehle anpassen. -->
+<script src="../riff-steuerung.js?v=1"></script>
+<script>
+(function(){
+  if(!window.RiffSteuerung) return;   // offline ohne Schnittstelle: App läuft normal weiter
+  const $=id=>document.getElementById(id);
+  const TOENE=['C','Cis','D','Es','E','F','Fis','G','As','A','B','H'];
+  const BEREICHE=[['melarea','melback'],['livearea','liveback'],['gemarea','gemback'],['looperarea','looperback'],['arpmakerarea','arpmakerback'],
+    ['settingsarea','settingsback'],['presetarea','presetback'],['hilfearea','hilfeback'],['instrarea','instrback'],['tonakkordarea','tonakkordback'],['chordpadarea','chordpadback']];
+  const offen=id=>{ const a=$(id); return !!(a&&a.classList.contains('open')); };
+  const ansichtJetzt=()=>{ const b=BEREICHE.find(([a])=>offen(a)); return b?b[0].replace('area',''):'start'; };
+  const sw=v=>{ v=+v; if(!(v>=1&&v<=5)) throw new Error('SW muss 1 bis 5 sein'); return v; };
+  const ton=t=>{ const i=TOENE.findIndex(x=>x.toLowerCase()===String(t||'').toLowerCase()); if(i<0) throw new Error('Unbekannter Grundton: '+t); return i; };
+  const pause=ms=>new Promise(r=>setTimeout(r,ms));
+  async function zurStart(H){
+    for(const [a,b] of BEREICHE) if(offen(a)) await H.klick(b,'Zurück zur Startseite');
+  }
+  async function zuSW(n,H){
+    if(!offen('melarea')){ await zurStart(H); await H.klick('melopen','Soundwhackers einstellen'); await pause(500); }
+    if(melID!==n){ await H.klick('melid'+n,'SW'+n+' wählen'); await pause(400); }
+  }
+  async function bereichAuf(toggle,panel,H,text){ const p=$(panel); if(p&&p.style.display!=='block') await H.klick(toggle,text); }
+  const an=id=>/EIN/.test(($(id)||{}).textContent||'');
+  const SYN={klavier:'piano',flügel:'piano',gitarre:'guitar',geige:'violin',violine:'violin',flöte:'flute',querflöte:'flute',trompete:'trumpet',posaune:'trombone',orgel:'organ',
+    harfe:'harp',streicher:'strings',chor:'choir',saxophon:'sax',glocken:'bell',schlagzeug:'drum',bass:'bass',cello:'cello',klarinette:'clarinet',oboe:'oboe',fagott:'bassoon',
+    akkordeon:'accordion',xylophon:'xylophone',vibraphon:'vibraphone',marimba:'marimba',glockenspiel:'glockenspiel',synthesizer:'synth',spieluhr:'music box',mundharmonika:'harmonica'};
+  const GM=[[['piano','klavier','flügel'],0],[['e-piano','epiano'],4],[['cembalo','harpsichord'],6],[['glockenspiel'],9],[['music box','spieluhr'],10],[['vibraphon'],11],[['marimba'],12],
+    [['xylophon'],13],[['organ','orgel'],19],[['accordion','akkordeon'],21],[['harmonica','mundharmonika'],22],[['guitar','gitarre'],24],[['bass'],33],[['violin','geige'],40],[['cello'],42],[['harp','harfe'],46],
+    [['strings','streicher'],48],[['choir','chor'],52],[['trumpet','trompete'],56],[['trombone','posaune'],57],[['sax'],65],[['oboe'],68],[['bassoon','fagott'],70],[['clarinet','klarinette'],71],
+    [['flute','flöte'],73],[['recorder','blockflöte'],74],[['synth'],81],[['kalimba'],108],[['steel'],114]];
+  const ANSICHTEN={start:null,soundwhacker_einstellen:'melopen',unterstuetzt_spielen:'liveopen',gemeinsame_melodie:'gemopen',looper:'looperopen',
+    arpeggio_maker:'arpmakeropen',einstellungen:'settingsopen',presets:'presetopen',hilfe:'hilfeopen'};
+  const SWP={type:'integer',minimum:1,maximum:5,description:'SoundWhacker 1–5'};
+
+  RiffSteuerung.registriere({
+    id:'soundwhacker-spielen', name:'SoundWhacker Smart Control', kuerzel:'sc',
+    hinweis:'5 SoundWhacker (SW1–SW5): Akkord, Ton, Melodie, Impro oder Looper je SW; Lautstärke und Hall je SW auf der Startseite.',
+    befehle:[
+      { name:'ansicht', beschreibung:'Wechselt die Ansicht (Startseite oder ein Bereich).',
+        parameter:{ ziel:{type:'string',enum:Object.keys(ANSICHTEN)} },
+        aus: async(p,H)=>{ if(!(p.ziel in ANSICHTEN)) throw new Error('Unbekannte Ansicht');
+          await zurStart(H); if(ANSICHTEN[p.ziel]) await H.klick(ANSICHTEN[p.ziel],p.ziel.replace(/_/g,' ')); return {text:'Ansicht: '+p.ziel}; } },
+      { name:'akkord', beschreibung:'Gibt einem SW einen Akkord und schaltet ihn auf Akkord (art "aus" = kein Akkord).',
+        parameter:{ sw:SWP, grundton:{type:'string',enum:TOENE}, art:{type:'string',enum:['dur','moll','sept','aus']} },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zuSW(n,H); await bereichAuf('akkordToggle','akkordPanel',H,'Akkord-Bereich öffnen');
+          const wert=p.art==='aus'?'off':({dur:'maj',moll:'min',sept:'dom7'}[p.art]||'maj')+'-'+(60+ton(p.grundton));
+          await H.waehle('mel-chord',wert,'Akkord'); await pause(400);
+          if(p.art!=='aus' && !an('modeakkBtn')) await H.klick('modeakkBtn','Akkord einschalten');
+          return {text:'SW'+n+': '+(p.art==='aus'?'kein Akkord':p.grundton+' '+p.art)+(an('modeakkBtn')?' (Akkord EIN)':'')}; } },
+      { name:'vorhoeren', beschreibung:'Spielt den Akkord bzw. die Impro des SW kurz vor.',
+        parameter:{ sw:SWP },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zuSW(n,H);
+          if(an('modeimproBtn')){ await bereichAuf('improToggle','improPanel',H,'Impro-Bereich öffnen'); await H.druecke('improPlayBtn','Vorhören',1200); }
+          else { await bereichAuf('akkordToggle','akkordPanel',H,'Akkord-Bereich öffnen'); await H.druecke('chordPlayBtn','Vorhören',1200); }
+          return {text:'SW'+n+' vorgespielt'}; } },
+      { name:'instrument', beschreibung:'Wählt das Instrument eines SW (z. B. Klavier, Gitarre, Marimba).',
+        parameter:{ sw:SWP, name:{type:'string'} },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zuSW(n,H); const s=$('mel-instr'), w=String(p.name||'').toLowerCase().trim(), en=SYN[w]||w;
+          const opt=[...s.options].find(o=>o.text.toLowerCase()===w)||[...s.options].find(o=>o.text.toLowerCase().includes(en))||[...s.options].find(o=>o.text.toLowerCase().includes(w));
+          if(!opt && !s.options.length){   // Instrumentenliste noch nicht geladen (SoundFont lädt erst nach dem ersten Tippen) → General-MIDI-Nummer
+            const gm=GM.find(([n])=>n.some(x=>w.includes(x)||en.includes(x)));
+            if(!gm) return {ok:false,text:'Instrumentenliste noch nicht geladen und Name unbekannt. Erst einmal in die App tippen.'};
+            await H.zeige(s,'Instrument: '+p.name); await fetch('/instr_set?id='+n+'&p='+gm[1]+'&m=0&l=0',{method:'POST'}); try{ updateMixInstr(n); }catch(e){}
+            return {text:'SW'+n+' spielt jetzt '+p.name+' (General-MIDI '+gm[1]+')'}; }
+          if(!opt) return {ok:false,text:'Instrument nicht gefunden. Möglich: '+[...s.options].map(o=>o.text).slice(0,60).join(', ')};
+          await H.waehle(s,opt.value,'Instrument'); return {text:'SW'+n+' spielt jetzt '+opt.text}; } },
+      { name:'impro', beschreibung:'Lässt einen SW in einer Tonleiter improvisieren und schaltet Impro ein.',
+        parameter:{ sw:SWP, grundton:{type:'string',enum:TOENE}, tonleiter:{type:'string',enum:['dur','dur_pentatonik','moll_pentatonik','phrygisch_dur']} },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zuSW(n,H); await bereichAuf('improToggle','improPanel',H,'Impro-Bereich öffnen');
+          await H.waehle('improRoot',String(ton(p.grundton)),'Grundton');
+          await H.waehle('improScale',String({dur:0,dur_pentatonik:1,moll_pentatonik:2,phrygisch_dur:3}[p.tonleiter]??2),'Tonleiter');
+          if(!an('modeimproBtn')) await H.klick('modeimproBtn','Impro einschalten');
+          return {text:'SW'+n+' improvisiert in '+p.grundton+' '+String(p.tonleiter).replace('_',' ')}; } },
+      { name:'lautstaerke', beschreibung:'Stellt die Lautstärke eines SW (0–100 %).',
+        parameter:{ sw:SWP, prozent:{type:'integer',minimum:0,maximum:100} },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zurStart(H); const v=Math.round(Math.max(0,Math.min(100,+p.prozent))*1.27);
+          await H.regler('mixfader'+n,v,'Lautstärke SW'+n); return {text:'SW'+n+' Lautstärke '+Math.round(v/1.27)+' %'}; } },
+      { name:'hall', beschreibung:'Stellt den Hall eines SW (0–100 %).',
+        parameter:{ sw:SWP, prozent:{type:'integer',minimum:0,maximum:100} },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zurStart(H); const v=Math.round(Math.max(0,Math.min(100,+p.prozent))*1.27);
+          await H.regler('revslider'+n,v,'Hall SW'+n); return {text:'SW'+n+' Hall '+Math.round(v/1.27)+' %'}; } },
+      { name:'spielen', beschreibung:'Spielt einen SW einmal an, als ob man auf ihn haut.',
+        parameter:{ sw:SWP },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zurStart(H); if(!H.sichtbar('swTouchBtn'+n)) await H.klick('swExtraToggle','Knöpfe einblenden');
+          await H.druecke('swTouchBtn'+n,'SW'+n+' spielen',700); return {text:'SW'+n+' gespielt'}; } },
+      { name:'melodie', beschreibung:'Startet oder stoppt die Melodie bzw. das Arpeggio eines SW (Umschalter).',
+        parameter:{ sw:SWP },
+        aus: async(p,H)=>{ const n=sw(p.sw); await zurStart(H); if(!H.sichtbar('swArpBtn'+n)) await H.klick('swExtraToggle','Knöpfe einblenden');
+          await H.klick('swArpBtn'+n,'Melodie '+n); return {text:'Melodie '+n+' umgeschaltet'}; } },
+      { name:'looper', beschreibung:'Looper starten oder stoppen.',
+        parameter:{ aktion:{type:'string',enum:['start','stopp']} },
+        aus: async(p,H)=>{ if(!offen('looperarea')){ await zurStart(H); await H.klick('looperopen','Looper'); }
+          const k=p.aktion==='stopp'?'stopBtn':'startBtn'; if(!H.sichtbar(k)) return {text:'Looper ist schon '+(p.aktion==='stopp'?'gestoppt':'gestartet')};
+          await H.klick(k,p.aktion==='stopp'?'Stopp':'Start'); return {text:'Looper '+(p.aktion==='stopp'?'gestoppt':'gestartet')}; } },
+      { name:'tempo', beschreibung:'Setzt das Looper-Tempo in BPM (50–200).',
+        parameter:{ bpm:{type:'integer',minimum:50,maximum:200} },
+        aus: async(p,H)=>{ if(!offen('looperarea')){ await zurStart(H); await H.klick('looperopen','Looper'); }
+          const f=$('projBpm'); await H.zeige(f,'Tempo '+p.bpm); f.value=Math.max(50,Math.min(200,+p.bpm)); f.dispatchEvent(new Event('change',{bubbles:true})); await pause(300);
+          return {text:'Tempo '+f.value+' BPM'}; } }
+    ],
+    zustand: ()=>{
+      const sws={};
+      for(let i=1;i<=5;i++){ const c=($('chord_'+i)||{}).value||''; const m=/^(maj|min|dom7)-(\d+)$/.exec(c);
+        sws['SW'+i]={ akkord:m?TOENE[m[2]-60]+' '+{maj:'dur',min:'moll',dom7:'sept'}[m[1]]:'-', akkordAn:!akkordOffState[i]&&!!m, impro:!!improEnaState[i],
+          instrument:(($('mixinstr'+i)||{}).textContent||'').trim(), lautstaerke:Math.round((+($('mixfader'+i)||{}).value||0)/1.27), hall:Math.round((+($('revslider'+i)||{}).value||0)/1.27) }; }
+      return { ansicht:ansichtJetzt(), gewaehlterSW:melID, ...sws };
+    }
+  });
+})();
+</script>
 </html>
