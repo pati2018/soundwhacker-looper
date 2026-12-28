@@ -1276,7 +1276,7 @@ button.btn{font-size:13px;white-space:nowrap}
   // ---------- Klangerzeugung (SoundFont, wie im Looper; teilt sich die gespeicherte SoundFont) ----------
   const LIB = new URL('vendor/spessasynth/spessasynth_lib.mjs', location.href).href;
   const PROC = new URL('vendor/spessasynth/spessasynth_processor.min.js', location.href).href;
-  const SF_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_VER = 2;
+  const SF_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_VER = 3;
   const A = { ctx: null, synth: null, loading: null, out: null };
   function sfDb(mode, fn) {
     return new Promise((res, rej) => {
@@ -1334,6 +1334,15 @@ button.btn{font-size:13px;white-space:nowrap}
         synth.connect(A.out);
         A.synth = synth;
         if (!S.instrList.length) { S.instrList = sfInstrList(); save(); if (window.swOnInstrList) window.swOnInstrList(); }   // beim ersten Start aus der SoundFont
+        else if (!S.neuTenorVib) {   // 28.12.2026: neues Tenorsax mit Vibrato (Programm 67) in bestehende Listen einfügen – nur einmal
+          const n = sfInstrList().find(e => e.p === 66 && e.m === 0 && e.l === 0);
+          if (n && !S.instrList.some(e => e.p === 66 && e.m === 0 && e.l === 0)) {
+            const i = S.instrList.findIndex(e => e.m === 0 && e.p === 65);
+            S.instrList.splice(i >= 0 ? i + 1 : S.instrList.length, 0, n);
+            if (window.swOnInstrList) window.swOnInstrList();
+          }
+          if (n) { S.neuTenorVib = 1; save(); }
+        }
         for (let id = 1; id <= 5; id++) applyChannel(id);
         if (window.swOnSynthReady) window.swOnSynthReady();
         status('');
@@ -6100,7 +6109,7 @@ const GEN = (() => {
 
   // Gespeicherte SoundFont erst laden, wenn der Bereich geöffnet wird (spart Speicher und Ladezeit)
   // Eingebaute SoundFont (Auswahl aus GeneralUser GS) – wird erst bei Bedarf geladen und dann im Browser gespeichert
-  const SF_BUILTIN_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_BUILTIN_VER = 2;   // 2 = mit Drum-Kits (Standard, 808/909, Brush)
+  const SF_BUILTIN_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_BUILTIN_VER = 3;   // 2 = mit Drum-Kits (Standard, 808/909, Brush)
   async function sfLoadBuiltin() {
     sfInfo('Lade eingebaute SoundFont (einmalig ca. 21 MB) …');
     let rec = null;

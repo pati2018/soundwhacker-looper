@@ -1929,7 +1929,7 @@ const GEN = (() => {
 
   // Gespeicherte SoundFont erst laden, wenn der Bereich geöffnet wird (spart Speicher und Ladezeit)
   // Eingebaute SoundFont (Auswahl aus GeneralUser GS) – wird erst bei Bedarf geladen und dann im Browser gespeichert
-  const SF_BUILTIN_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_BUILTIN_VER = 2;   // 2 = mit Drum-Kits (Standard, 808/909, Brush)
+  const SF_BUILTIN_URL = new URL('soundfonts/SoundWhacker-Auswahl.sf2', location.href).href, SF_BUILTIN_VER = 3;   // 2 = mit Drum-Kits (Standard, 808/909, Brush)
   async function sfLoadBuiltin() {
     sfInfo('Lade eingebaute SoundFont (einmalig ca. 21 MB) …');
     let rec = null;
