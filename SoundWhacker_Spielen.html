@@ -6708,7 +6708,7 @@ const GEN = (() => {
 </script>
 <!-- Riff-Fernsteuerung: der Sprachassistent Riff kann Smart Control per Befehl steuern (sichtbarer Zeiger für Workshops).
      Schnittstelle: /riff-steuerung.js auf pati2018.github.io – Befehlsliste unten. Ändern sich hier Element-ids, die Befehle anpassen. -->
-<script src="../midi-ausgang.js?v=1"></script>
+<script src="../midi-ausgang.js?v=2"></script>
 <script>   // 🎹 MIDI-Ausgang: Knopf auf der Startseite neben „Presets“
 (function(){ if(!window.MidiAus) return; let en=false; try{ en=localStorage.getItem('swspielen.sprache')==='en'; }catch(e){} MidiAus.sprache=en?'en':'';
   const b=MidiAus.knopf('btn'); b.id='midiopen'; b.style.cssText='padding:22px 32px;font-size:22px;font-weight:600;border-radius:16px;border-color:#FFD700';
