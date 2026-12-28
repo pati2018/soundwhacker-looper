@@ -1413,9 +1413,15 @@ button.btn{font-size:13px;white-space:nowrap}
     A.synth.controllerChange(c, 7, S.vol[id]); A.synth.controllerChange(c, 91, S.rev[id] != null ? S.rev[id] : 30); A.synth.controllerChange(c, 93, 0);
   }
   // Noten senden: ohne gestarteten Klang wird nichts gespielt (Start beim ersten Tastendruck/Tippen)
-  const on = (id, n, v, t) => { if (A.synth) A.synth.noteOn(chOf(id), clampMidi(n), v || 110, t ? { time: t } : undefined); };
-  const off = (id, n, t) => { if (A.synth) A.synth.noteOff(chOf(id), clampMidi(n), t ? { time: t } : undefined); };
-  const soundOff = id => { if (A.synth) A.synth.controllerChange(chOf(id), 120, 0); };
+  // 🎹 MIDI-Ausgang (28.12.2026, /midi-ausgang.js): jede Note geht zusätzlich als MIDI-Note hinaus; „Stumm – nur MIDI“ = App spielt nicht selbst
+  const MIDI_H = new Map();
+  const midiVerz = t => (t && A.ctx) ? Math.max(0, (t - A.ctx.currentTime) * 1000) : 0;
+  const midiAn = (id, n, v, t) => { const M = window.MidiAus; if (!M) return; const k = id + ':' + n, alt = MIDI_H.get(k); if (alt) M.aus(alt, midiVerz(t));
+    const ins = S.instr[id] || {}, h = M.an([n], (isDrumBank(ins.m || 0) || chOf(id) === 9) ? 109 : id, v || 110, midiVerz(t)); if (h) MIDI_H.set(k, h); };
+  const midiAus = (id, n, t) => { const M = window.MidiAus, k = id + ':' + n, h = MIDI_H.get(k); if (M && h) { M.aus(h, midiVerz(t)); MIDI_H.delete(k); } };
+  const on = (id, n, v, t) => { midiAn(id, clampMidi(n), v, t); if (window.MidiAus && MidiAus.stumm()) return; if (A.synth) A.synth.noteOn(chOf(id), clampMidi(n), v || 110, t ? { time: t } : undefined); };
+  const off = (id, n, t) => { midiAus(id, clampMidi(n), t); if (A.synth) A.synth.noteOff(chOf(id), clampMidi(n), t ? { time: t } : undefined); };
+  const soundOff = id => { MIDI_H.forEach((h, k) => { if (k.startsWith(id + ':')) { window.MidiAus && MidiAus.aus(h); MIDI_H.delete(k); } }); if (A.synth) A.synth.controllerChange(chOf(id), 120, 0); };
   function kick() {   // Klang starten (beim ersten Tastendruck/Tippen – iPad verlangt eine Bedienung)
     const ctx = audioCtx();
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
@@ -6702,6 +6708,12 @@ const GEN = (() => {
 </script>
 <!-- Riff-Fernsteuerung: der Sprachassistent Riff kann Smart Control per Befehl steuern (sichtbarer Zeiger für Workshops).
      Schnittstelle: /riff-steuerung.js auf pati2018.github.io – Befehlsliste unten. Ändern sich hier Element-ids, die Befehle anpassen. -->
+<script src="../midi-ausgang.js?v=1"></script>
+<script>   // 🎹 MIDI-Ausgang: Knopf auf der Startseite neben „Presets“
+(function(){ if(!window.MidiAus) return; let en=false; try{ en=localStorage.getItem('swspielen.sprache')==='en'; }catch(e){} MidiAus.sprache=en?'en':'';
+  const b=MidiAus.knopf('btn'); b.id='midiopen'; b.style.cssText='padding:22px 32px;font-size:22px;font-weight:600;border-radius:16px;border-color:#FFD700';
+  const p=document.getElementById('presetopen'); if(p) p.after(b); })();
+</script>
 <script src="../riff-steuerung.js?v=1"></script>
 <script>
 (function(){
